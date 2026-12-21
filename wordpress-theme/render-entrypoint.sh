@@ -40,6 +40,23 @@ define('MYSQL_CLIENT_FLAGS', MYSQLI_CLIENT_SSL);"
 fi
 export WORDPRESS_CONFIG_EXTRA="$EXTRA"
 
+# ---- prints the REAL database error (never prints the password) ----
+db_diagnose() {
+  php -r '
+    $h = getenv("DB_HOST"); $port = 3306;
+    if (strpos($h, ":") !== false) { list($h, $port) = explode(":", $h, 2); }
+    mysqli_report(MYSQLI_REPORT_OFF);
+    $m = mysqli_init();
+    $flags = (getenv("DB_SSL") === "true") ? MYSQLI_CLIENT_SSL : 0;
+    $ok = @$m->real_connect($h, getenv("DB_USER"), getenv("DB_PASSWORD"), getenv("DB_NAME"), (int)$port, null, $flags);
+    if ($ok) {
+      echo "OK: connected to $h:$port as " . getenv("DB_USER") . "\n";
+    } else {
+      echo "FAILED connecting to $h:$port as " . getenv("DB_USER") . " (db=" . getenv("DB_NAME") . ", ssl=" . getenv("DB_SSL") . "): [" . $m->connect_errno . "] " . $m->connect_error . "\n";
+    }
+  ' 2>&1 | sed 's/^/[render] DB check: /'
+}
+
 # ---- background job: install WordPress once, activate the theme ----
 install_wordpress() {
   cd /var/www/html || exit 0
@@ -57,6 +74,7 @@ install_wordpress() {
       break
     fi
     echo "[render] Database not ready (or wrong DB settings). Retrying in 5 s..."
+    db_diagnose
     sleep 5
   done
 
