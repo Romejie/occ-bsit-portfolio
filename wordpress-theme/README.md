@@ -105,11 +105,56 @@ WordPress needs PHP and a MySQL database, so it can't be hosted on a plain stati
 
 - **Free shared hosting** with WordPress support (for example InfinityFree) — create a site, install WordPress, then upload the theme zip as in step 1.
 - **Any paid WordPress host** — same steps.
-- **Render:** Render's *Static Site* can't run WordPress. If you must use Render, either run WordPress in a Docker web service plus a database (paid), or export a static copy with the free **Simply Static** plugin and deploy that as a Static Site.
+- **Render:** Render's *Static Site* can't run WordPress, but a **Docker Web Service** can — see "Deploy WordPress on Render" below.
 
 Ask your teacher where the site should be hosted — often a LocalWP demo or a free host is enough.
 
 ---
+
+## Deploy WordPress on Render (Docker Web Service)
+
+Files used: `Dockerfile` and `render-entrypoint.sh` (in this folder). Render has no MySQL, so you also need **one MySQL database** from somewhere else (step 1).
+
+> This setup is written to follow Render's and WordPress's documented behaviour, but it has not been run on Render yet. If a step fails, read the service **Logs** (lines starting with `[render]` come from our script) and send the error.
+
+### 1. Get a MySQL database (free option)
+Create a small MySQL database at any provider that offers a free MySQL plan (for example Aiven or Clever Cloud — check that the free plan still exists). Write down:
+`host`, `port`, `database name`, `user`, `password`, and whether it **requires SSL**.
+(Paid, all-Render alternative: a Render *Private Service* running MariaDB with a disk.)
+
+### 2. Push this repo to GitHub
+The `wordpress-theme` folder must be in the repo (it already is if you pushed the whole project).
+
+### 3. Create the Render service
+1. Render dashboard → **New + → Web Service** → connect the repo.
+2. **Root Directory:** `wordpress-theme`
+3. **Runtime / Language:** `Docker` (Render finds the `Dockerfile` automatically).
+4. **Instance type:** Free (or any).
+5. **Environment variables** (Advanced → Add environment variable):
+
+| Key | Value |
+|---|---|
+| `DB_HOST` | `host:port` of your MySQL, e.g. `mysql-xxxx.example.com:3306` |
+| `DB_NAME` | database name |
+| `DB_USER` | database user |
+| `DB_PASSWORD` | database password |
+| `DB_SSL` | `true` if the provider requires SSL, otherwise `false` |
+| `WP_ADMIN_USER` | the admin username you want (not `admin`) |
+| `WP_ADMIN_PASSWORD` | a strong password (keep it secret) |
+| `WP_ADMIN_EMAIL` | your real email |
+| `SITE_TITLE` | optional, e.g. `OCC BSIT Portfolio` |
+
+6. **Create Web Service**. The first build takes a few minutes.
+
+### 4. What happens on start
+`render-entrypoint.sh` connects to your database, installs WordPress **only if it is not installed yet**, activates the theme (which creates Home, Gerome, Leah, Marvin and the `/gerome/` style links) and starts Apache. Open `https://<your-service>.onrender.com/` and `/wp-admin`.
+
+### 5. Things to know
+- **Free instances sleep** after ~15 minutes without visitors; the first visit afterwards can take 1–2 minutes. Open the site before showing it to your teacher.
+- Your text and photos live **inside the theme in the image**, so every redeploy brings them back. To change them, edit `inc/data/*.php` or the photos in `assets/images/`, then `git push` (Render rebuilds).
+- Anything created only in wp-admin (new media uploads, new plugins) is **not** kept between redeploys, because Render's free disk is temporary. Pages, settings and users **are** kept — they are in your MySQL database.
+- Core auto-updates are switched off on purpose.
+- `WP_ADMIN_PASSWORD` is only used the first time. To change it later, use **Users → Profile** in wp-admin.
 
 ## Troubleshooting
 
