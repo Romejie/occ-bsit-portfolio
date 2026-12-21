@@ -30,6 +30,10 @@ export WORDPRESS_DB_HOST="$DB_HOST"
 export WORDPRESS_DB_USER="$DB_USER"
 export WORDPRESS_DB_PASSWORD="$DB_PASSWORD"
 export WORDPRESS_DB_NAME="$DB_NAME"
+# TiDB (and some other MySQL-compatible servers) do not support WordPress's default
+# utf8mb4_unicode_520_ci collation, which makes CREATE TABLE fail silently. Use a widely supported one.
+export WORDPRESS_DB_CHARSET="${DB_CHARSET:-utf8mb4}"
+export WORDPRESS_DB_COLLATE="${DB_COLLATE:-utf8mb4_unicode_ci}"
 
 EXTRA="define('WP_HOME', '${SITE_URL}'); define('WP_SITEURL', '${SITE_URL}');
 define('WP_AUTO_UPDATE_CORE', false); define('AUTOMATIC_UPDATER_DISABLED', true);
@@ -51,6 +55,10 @@ db_diagnose() {
     $ok = @$m->real_connect($h, getenv("DB_USER"), getenv("DB_PASSWORD"), getenv("DB_NAME"), (int)$port, null, $flags);
     if ($ok) {
       echo "OK: connected to $h:$port as " . getenv("DB_USER") . "\n";
+      $col = getenv("WORDPRESS_DB_COLLATE") ?: "utf8mb4_unicode_ci";
+      $q = "CREATE TABLE IF NOT EXISTS occ_probe (id INT) DEFAULT CHARACTER SET utf8mb4 COLLATE " . $col;
+      if ($m->query($q)) { echo "OK: can create tables (collation $col)\n"; $m->query("DROP TABLE IF EXISTS occ_probe"); }
+      else { echo "FAILED creating a table (collation $col): [" . $m->errno . "] " . $m->error . "\n"; }
     } else {
       echo "FAILED connecting to $h:$port as " . getenv("DB_USER") . " (db=" . getenv("DB_NAME") . ", ssl=" . getenv("DB_SSL") . "): [" . $m->connect_errno . "] " . $m->connect_error . "\n";
     }
